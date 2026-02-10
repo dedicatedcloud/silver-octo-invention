@@ -1,0 +1,202 @@
+# .github/workflows/auto-rename.yml
+name: Auto-rename project to repo name
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    # Don't run inside the template repo itself
+    if: ${{ !github.event.repository.is_template }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rewrite placeholders to repo name/title
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+
+          # Build a nicer display title:
+          # - replace _ and - with spaces
+          # - collapse multiple spaces
+          # - Title Case each word
+          REPO_TITLE="$(echo "$REPO_NAME" \
+            | tr '_-' '  ' \
+            | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' \
+            | awk '{
+                for (i=1; i<=NF; i++) {
+                  $i = toupper(substr($i,1,1)) tolower(substr($i,2));
+                }
+                print
+              }')"
+
+          echo "Repo name : $REPO_NAME"
+          echo "Repo title: $REPO_TITLE"
+
+          CHANGED=0
+
+          replace_in_file () {
+            local file="$1"
+            if [ ! -f "$file" ]; then
+              return 0
+            fi
+
+            if grep -q '__REPO_NAME__\|__REPO_TITLE__' "$file"; then
+              perl -pi -e "s/__REPO_NAME__/${REPO_NAME}/g; s/__REPO_TITLE__/${REPO_TITLE}/g" "$file"
+              CHANGED=1
+              echo "Updated $file"
+            fi
+          }
+
+          # wrangler.toml: set name to raw repo name (slug)
+          if [ -f wrangler.toml ]; then
+            if grep -q 'name = "__REPO_NAME__"' wrangler.toml; then
+              perl -0777 -i -pe "s/^name\\s*=\\s*\"__REPO_NAME__\"/name = \"${REPO_NAME}\"/m" wrangler.toml
+              CHANGED=1
+              echo "Updated wrangler.toml"
+            fi
+          fi
+
+          # package.json: set "name" to raw repo name (slug)
+          if [ -f package.json ]; then
+            if grep -q '"name"[[:space:]]*:[[:space:]]*"__REPO_NAME__"' package.json; then
+              perl -0777 -i -pe "s/\"name\"\\s*:\\s*\"__REPO_NAME__\"/\"name\": \"${REPO_NAME}\"/m" package.json
+              CHANGED=1
+              echo "Updated package.json"
+            else
+              # Also support placeholder tokens anywhere inside package.json
+              replace_in_file package.json
+            fi
+          fi
+
+          # README.md
+          replace_in_file README.md
+
+          # All HTML pages in public/
+          if [ -d public ]; then
+            while IFS= read -r -d '' f; do
+              replace_in_file "$f"
+            done < <(find public -type f -name "*.html" -print0)
+          fi
+
+          if [ "$CHANGED" -eq 0 ]; then
+            echo "No changes required."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add wrangler.toml package.json README.md public || true
+          git commit -m "chore: set project identity to ${REPO_NAME}" || exit 0
+          git push
+# .github/workflows/auto-rename.yml
+name: Auto-rename project to repo name
+
+on:
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    # Don't run inside the template repo itself
+    if: ${{ !github.event.repository.is_template }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rewrite placeholders to repo name/title
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+
+          # Build a nicer display title:
+          # - replace _ and - with spaces
+          # - collapse multiple spaces
+          # - Title Case each word
+          REPO_TITLE="$(echo "$REPO_NAME" \
+            | tr '_-' '  ' \
+            | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' \
+            | awk '{
+                for (i=1; i<=NF; i++) {
+                  $i = toupper(substr($i,1,1)) tolower(substr($i,2));
+                }
+                print
+              }')"
+
+          echo "Repo name : $REPO_NAME"
+          echo "Repo title: $REPO_TITLE"
+
+          CHANGED=0
+
+          replace_in_file () {
+            local file="$1"
+            if [ ! -f "$file" ]; then
+              return 0
+            fi
+
+            if grep -q '__REPO_NAME__\|__REPO_TITLE__' "$file"; then
+              perl -pi -e "s/__REPO_NAME__/${REPO_NAME}/g; s/__REPO_TITLE__/${REPO_TITLE}/g" "$file"
+              CHANGED=1
+              echo "Updated $file"
+            fi
+          }
+
+          # wrangler.toml: set name to raw repo name (slug)
+          if [ -f wrangler.toml ]; then
+            if grep -q 'name = "__REPO_NAME__"' wrangler.toml; then
+              perl -0777 -i -pe "s/^name\\s*=\\s*\"__REPO_NAME__\"/name = \"${REPO_NAME}\"/m" wrangler.toml
+              CHANGED=1
+              echo "Updated wrangler.toml"
+            fi
+          fi
+
+          # package.json: set "name" to raw repo name (slug)
+          if [ -f package.json ]; then
+            if grep -q '"name"[[:space:]]*:[[:space:]]*"__REPO_NAME__"' package.json; then
+              perl -0777 -i -pe "s/\"name\"\\s*:\\s*\"__REPO_NAME__\"/\"name\": \"${REPO_NAME}\"/m" package.json
+              CHANGED=1
+              echo "Updated package.json"
+            else
+              # Also support placeholder tokens anywhere inside package.json
+              replace_in_file package.json
+            fi
+          fi
+
+          # README.md
+          replace_in_file README.md
+
+          # All HTML pages in public/
+          if [ -d public ]; then
+            while IFS= read -r -d '' f; do
+              replace_in_file "$f"
+            done < <(find public -type f -name "*.html" -print0)
+          fi
+
+          if [ "$CHANGED" -eq 0 ]; then
+            echo "No changes required."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add wrangler.toml package.json README.md public || true
+          git commit -m "chore: set project identity to ${REPO_NAME}" || exit 0
+          git push
